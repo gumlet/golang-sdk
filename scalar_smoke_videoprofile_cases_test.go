@@ -49,7 +49,6 @@ func TestScalarSmokeVideoProfileService(t *testing.T) {
 				}),
 				Mp4Access:                 sdk.F[bool](false),
 				Pad:                       sdk.F[sdk.VideoProfileNewParamsPad](sdk.VideoProfileNewParamsPad{}),
-				PerTitleEncoding:          sdk.F[bool](false),
 				ProcessLowResolutionInput: sdk.F[bool](false),
 				Resolution:                sdk.F[string](""),
 				TextOverlay: sdk.F[sdk.VideoProfileNewParamsTextOverlay](sdk.VideoProfileNewParamsTextOverlay{
@@ -137,7 +136,6 @@ func TestScalarSmokeVideoProfileService(t *testing.T) {
 				Mp4Access:                 sdk.F[bool](false),
 				Name:                      sdk.F[string](""),
 				Pad:                       sdk.F[sdk.VideoProfileUpdateParamsPad](sdk.VideoProfileUpdateParamsPad{}),
-				PerTitleEncoding:          sdk.F[bool](false),
 				ProcessLowResolutionInput: sdk.F[bool](false),
 				Resolution:                sdk.F[string](""),
 				TextOverlay: sdk.F[sdk.VideoProfileUpdateParamsTextOverlay](sdk.VideoProfileUpdateParamsTextOverlay{

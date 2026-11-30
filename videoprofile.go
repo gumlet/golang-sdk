@@ -231,11 +231,6 @@ type VideoProfileNewParams struct {
 	Mp4Access param.Field[bool] `json:"mp4_access"`
 	// This transformation can be used to add padding to the video.
 	Pad param.Field[VideoProfileNewParamsPad] `json:"pad"`
-	// Gumlet analyzes each input video on a wide range of visual aspects. Based on the
-	// analysis, it chooses a unique set of transcoding options for processing the
-	// video. This ensures that the output video is of optimal size and best quality.
-	// **Default: `true`**
-	PerTitleEncoding param.Field[bool] `json:"per_title_encoding"`
 	// Currently, the minimum supported frame size is `57600` (`240x240`) pixels for
 	// `HLS/DASH` and `21025` (`145x145`) pixels for `MP4` format. However, enabling
 	// this flag will allow Gumlet to simply put your video asset into the specified
@@ -497,11 +492,6 @@ type VideoProfileUpdateParams struct {
 	Name param.Field[string] `json:"name"`
 	// This transformation can be used to add padding to the video.
 	Pad param.Field[VideoProfileUpdateParamsPad] `json:"pad"`
-	// Gumlet analyzes each input video on a wide range of visual aspects. Based on the
-	// analysis, it chooses a unique set of transcoding options for processing the
-	// video. This ensures that the output video is of optimal size and best quality.
-	// **Default: `true`**
-	PerTitleEncoding param.Field[bool] `json:"per_title_encoding"`
 	// Currently, the minimum supported frame size is `57600` (`240x240`) pixels for
 	// `HLS/DASH` and `21025` (`145x145`) pixels for `MP4` format. However, enabling
 	// this flag will allow Gumlet to simply put your video asset into the specified
@@ -893,29 +883,27 @@ func (r videoProfileListResponseAllProfileJSON) RawJSON() string {
 }
 
 type VideoProfileUpdateResponseTransformations struct {
-	AudioCodec       []string                                      `json:"audio_codec"`
-	Format           string                                        `json:"format"`
-	Mp4Access        bool                                          `json:"mp4_access"`
-	PerTitleEncoding bool                                          `json:"per_title_encoding"`
-	Resolution       string                                        `json:"resolution"`
-	Thumbnail        []string                                      `json:"thumbnail"`
-	ThumbnailFormat  string                                        `json:"thumbnail_format"`
-	VideoCodec       []string                                      `json:"video_codec"`
-	JSON             videoProfileUpdateResponseTransformationsJSON `json:"-"`
+	AudioCodec      []string                                      `json:"audio_codec"`
+	Format          string                                        `json:"format"`
+	Mp4Access       bool                                          `json:"mp4_access"`
+	Resolution      string                                        `json:"resolution"`
+	Thumbnail       []string                                      `json:"thumbnail"`
+	ThumbnailFormat string                                        `json:"thumbnail_format"`
+	VideoCodec      []string                                      `json:"video_codec"`
+	JSON            videoProfileUpdateResponseTransformationsJSON `json:"-"`
 }
 
 // videoProfileUpdateResponseTransformationsJSON contains the JSON metadata for the struct [VideoProfileUpdateResponseTransformations]
 type videoProfileUpdateResponseTransformationsJSON struct {
-	AudioCodec       apijson.Field
-	Format           apijson.Field
-	Mp4Access        apijson.Field
-	PerTitleEncoding apijson.Field
-	Resolution       apijson.Field
-	Thumbnail        apijson.Field
-	ThumbnailFormat  apijson.Field
-	VideoCodec       apijson.Field
-	raw              string
-	ExtraFields      map[string]apijson.Field
+	AudioCodec      apijson.Field
+	Format          apijson.Field
+	Mp4Access       apijson.Field
+	Resolution      apijson.Field
+	Thumbnail       apijson.Field
+	ThumbnailFormat apijson.Field
+	VideoCodec      apijson.Field
+	raw             string
+	ExtraFields     map[string]apijson.Field
 }
 
 func (r *VideoProfileUpdateResponseTransformations) UnmarshalJSON(data []byte) (err error) {
@@ -932,7 +920,6 @@ type VideoProfileGetResponseTransformations struct {
 	// Flag that shows if AI generated chapters are enabled
 	GenerateChapters bool                                       `json:"generate_chapters"`
 	Mp4Access        bool                                       `json:"mp4_access"`
-	PerTitleEncoding bool                                       `json:"per_title_encoding"`
 	Resolution       string                                     `json:"resolution"`
 	Thumbnail        []string                                   `json:"thumbnail"`
 	ThumbnailFormat  string                                     `json:"thumbnail_format"`
@@ -946,7 +933,6 @@ type videoProfileGetResponseTransformationsJSON struct {
 	Format           apijson.Field
 	GenerateChapters apijson.Field
 	Mp4Access        apijson.Field
-	PerTitleEncoding apijson.Field
 	Resolution       apijson.Field
 	Thumbnail        apijson.Field
 	ThumbnailFormat  apijson.Field
@@ -964,27 +950,25 @@ func (r videoProfileGetResponseTransformationsJSON) RawJSON() string {
 }
 
 type VideoProfileListResponseAllProfilesTransformations struct {
-	AudioCodec       []string                                               `json:"audio_codec"`
-	Format           string                                                 `json:"format"`
-	Mp4Access        bool                                                   `json:"mp4_access"`
-	PerTitleEncoding bool                                                   `json:"per_title_encoding"`
-	Thumbnail        []string                                               `json:"thumbnail"`
-	ThumbnailFormat  string                                                 `json:"thumbnail_format"`
-	VideoCodec       []string                                               `json:"video_codec"`
-	JSON             videoProfileListResponseAllProfilesTransformationsJSON `json:"-"`
+	AudioCodec      []string                                               `json:"audio_codec"`
+	Format          string                                                 `json:"format"`
+	Mp4Access       bool                                                   `json:"mp4_access"`
+	Thumbnail       []string                                               `json:"thumbnail"`
+	ThumbnailFormat string                                                 `json:"thumbnail_format"`
+	VideoCodec      []string                                               `json:"video_codec"`
+	JSON            videoProfileListResponseAllProfilesTransformationsJSON `json:"-"`
 }
 
 // videoProfileListResponseAllProfilesTransformationsJSON contains the JSON metadata for the struct [VideoProfileListResponseAllProfilesTransformations]
 type videoProfileListResponseAllProfilesTransformationsJSON struct {
-	AudioCodec       apijson.Field
-	Format           apijson.Field
-	Mp4Access        apijson.Field
-	PerTitleEncoding apijson.Field
-	Thumbnail        apijson.Field
-	ThumbnailFormat  apijson.Field
-	VideoCodec       apijson.Field
-	raw              string
-	ExtraFields      map[string]apijson.Field
+	AudioCodec      apijson.Field
+	Format          apijson.Field
+	Mp4Access       apijson.Field
+	Thumbnail       apijson.Field
+	ThumbnailFormat apijson.Field
+	VideoCodec      apijson.Field
+	raw             string
+	ExtraFields     map[string]apijson.Field
 }
 
 func (r *VideoProfileListResponseAllProfilesTransformations) UnmarshalJSON(data []byte) (err error) {
