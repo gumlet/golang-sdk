@@ -645,11 +645,6 @@ type VideoAssetNewParams struct {
 	Mp4Access param.Field[bool] `json:"mp4_access"`
 	// This transformation can be used to add padding to the video.
 	Pad param.Field[VideoAssetNewParamsPad] `json:"pad"`
-	// Gumlet analyzes each input video on a wide range of visual aspects. Based on the
-	// analysis, it chooses a unique set of transcoding options for processing the
-	// video. This ensures that the output video is of optimal size and best quality.
-	// **Default: `true`**
-	PerTitleEncoding param.Field[bool] `json:"per_title_encoding"`
 	// Add this asset to a playlist.
 	PlaylistID param.Field[string] `json:"playlist_id"`
 	// Currently, the minimum supported frame size is `57600` (`240x240`) pixels for
@@ -950,11 +945,6 @@ type VideoAssetUploadParams struct {
 	Mp4Access param.Field[bool] `json:"mp4_access"`
 	// This transformation can be used to add padding to the video.
 	Pad param.Field[VideoAssetUploadParamsPad] `json:"pad"`
-	// Gumlet analyzes each input video on a wide range of visual aspects. Based on the
-	// analysis, it chooses a unique set of transcoding options for processing the
-	// video. This ensures that the output video is of optimal size and best quality.
-	// **Default: `true`**
-	PerTitleEncoding param.Field[bool] `json:"per_title_encoding"`
 	// Add this asset to a playlist.
 	PlaylistID param.Field[string] `json:"playlist_id"`
 	// Currently, the minimum supported frame size is `57600` (`240x240`) pixels for
@@ -1657,11 +1647,6 @@ type VideoAssetUploadFileParams struct {
 	Mp4Access param.Field[bool] `json:"mp4_access"`
 	// This transformation can be used to add padding to the video.
 	Pad param.Field[VideoAssetUploadFileParamsPad] `json:"pad"`
-	// Gumlet analyzes each input video on a wide range of visual aspects. Based on the
-	// analysis, it chooses a unique set of transcoding options for processing the
-	// video. This ensures that the output video is of optimal size and best quality.
-	// **Default: `true`**
-	PerTitleEncoding param.Field[bool] `json:"per_title_encoding"`
 	// Add this asset to a playlist.
 	PlaylistID param.Field[string] `json:"playlist_id"`
 	// Currently, the minimum supported frame size is `57600` (`240x240`) pixels for

@@ -1175,7 +1175,6 @@
         "additional_tracks",
         "generate_subtitles",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm",
@@ -1204,7 +1203,6 @@
         "additional_tracks",
         "generate_subtitles",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm",
@@ -1288,10 +1286,6 @@
         },
         {
           "name": "mp4_access",
-          "required": false
-        },
-        {
-          "name": "per_title_encoding",
           "required": false
         },
         {
@@ -1472,7 +1466,6 @@
         "additional_tracks",
         "generate_subtitles",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm",
@@ -1501,7 +1494,6 @@
         "additional_tracks",
         "generate_subtitles",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm",
@@ -1585,10 +1577,6 @@
         },
         {
           "name": "mp4_access",
-          "required": false
-        },
-        {
-          "name": "per_title_encoding",
           "required": false
         },
         {
@@ -3405,7 +3393,6 @@
         "additional_tracks",
         "generate_subtitles",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm",
@@ -3434,7 +3421,6 @@
         "additional_tracks",
         "generate_subtitles",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm",
@@ -3518,10 +3504,6 @@
         },
         {
           "name": "mp4_access",
-          "required": false
-        },
-        {
-          "name": "per_title_encoding",
           "required": false
         },
         {
@@ -4946,7 +4928,6 @@
         "generate_subtitles",
         "transcribe",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm"
@@ -4966,7 +4947,6 @@
         "generate_subtitles",
         "transcribe",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm"
@@ -5026,10 +5006,6 @@
         },
         {
           "name": "mp4_access",
-          "required": false
-        },
-        {
-          "name": "per_title_encoding",
           "required": false
         },
         {
@@ -5282,7 +5258,6 @@
         "generate_subtitles",
         "transcribe",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm",
@@ -5306,7 +5281,6 @@
         "generate_subtitles",
         "transcribe",
         "mp4_access",
-        "per_title_encoding",
         "process_low_resolution_input",
         "audio_only",
         "enable_drm",
@@ -5373,10 +5347,6 @@
         },
         {
           "name": "mp4_access",
-          "required": false
-        },
-        {
-          "name": "per_title_encoding",
           "required": false
         },
         {

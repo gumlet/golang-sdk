@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.2.2](https://github.com/gumlet/golang-sdk/compare/v1.2.1...v1.2.2) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** 7 breaking changes to the SDK surface.
+    - response-shape GET video/profiles→.all_profiles[].transformations.per_title_encoding — field only in before (breaking: the new snapshot no longer has it)
+    - response-shape GET video/profiles/{p}→.transformations.per_title_encoding — field only in before (breaking: the new snapshot no longer has it)
+    - request-shape VideoAssetNewParams.per_title_encoding — field only in before (breaking: the new snapshot no longer has it)
+    - request-shape VideoAssetUploadFileParams.per_title_encoding — field only in before (breaking: the new snapshot no longer has it)
+    - request-shape VideoProfileNewParams.per_title_encoding — field only in before (breaking: the new snapshot no longer has it)
+    - response-shape POST video/profiles/{p}→.transformations.per_title_encoding — field only in before (breaking: the new snapshot no longer has it)
+    - request-shape VideoProfileUpdateParams.per_title_encoding — field only in before (breaking: the new snapshot no longer has it)
+
+### Features
+
+* **api:** update SDK surface (7 changes) ([1ce014c](https://github.com/gumlet/golang-sdk/commit/1ce014c777560615650d7bdec7cd979510bfb3d5))
+
+
+### Chores
+
+* **api:** update generated SDK content ([4c895cb](https://github.com/gumlet/golang-sdk/commit/4c895cbd5c1da38643124aac688a53ebe2bf847c))
+* release 1.2.2 ([59c3c10](https://github.com/gumlet/golang-sdk/commit/59c3c10bb00d46b8a0faf4c63335c0ff5d5f87d1))
+
 ## [1.2.1](https://github.com/gumlet/golang-sdk/compare/v1.1.2...v1.2.1) (2026-11-27)
 
 
