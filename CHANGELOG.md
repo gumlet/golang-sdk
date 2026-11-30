@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.3](https://github.com/gumlet/golang-sdk/compare/v1.2.2...v1.2.3) (2026-11-30)
+
+
+### Chores
+
+* **api:** update generated SDK content ([e8945aa](https://github.com/gumlet/golang-sdk/commit/e8945aa33fe50bf611ecc41b63ca776b06be97f9))
+
 ## [1.2.2](https://github.com/gumlet/golang-sdk/compare/v1.2.1...v1.2.2) (2026-11-30)
 
 
