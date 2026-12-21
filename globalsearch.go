@@ -74,6 +74,8 @@ type GlobalSearchSearchParams struct {
 	ChannelsOffset param.Field[int64] `query:"channels_offset"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID param.Field[string] `query:"collection_id"`
 	// Offset for folders
 	FoldersOffset param.Field[int64] `query:"folders_offset"`

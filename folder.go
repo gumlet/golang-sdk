@@ -359,6 +359,8 @@ type FolderNewResponse struct {
 	UpdatedAt time.Time `json:"updated_at" format:"date-time"`
 	// Deprecated. Use `workspace_id` instead. Still returned for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	VideoSourceID string `json:"video_source_id"`
 	// Workspace ID
 	WorkspaceID string                `json:"workspace_id"`
@@ -413,6 +415,8 @@ type FolderListResponse struct {
 	UpdatedAt time.Time `json:"updated_at" format:"date-time"`
 	// Deprecated. Use `workspace_id` instead. Still returned for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	VideoSourceID string `json:"video_source_id"`
 	// Workspace ID
 	WorkspaceID string                 `json:"workspace_id"`
@@ -467,6 +471,8 @@ type FolderGetResponse struct {
 	UpdatedAt time.Time `json:"updated_at" format:"date-time"`
 	// Deprecated. Use `workspace_id` instead. Still returned for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	VideoSourceID string `json:"video_source_id"`
 	// Workspace ID
 	WorkspaceID string                `json:"workspace_id"`
@@ -516,6 +522,8 @@ type FolderUpdateResponse struct {
 	UpdatedAt string `json:"updated_at"`
 	// Deprecated. Use `workspace_id` instead. Still returned for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	VideoSourceID string `json:"video_source_id"`
 	// Workspace ID
 	WorkspaceID string                   `json:"workspace_id"`
@@ -636,6 +644,8 @@ type FolderUpdateResponseVariant0 struct {
 	UpdatedAt string `json:"updated_at"`
 	// Deprecated. Use `workspace_id` instead. Still returned for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	VideoSourceID string `json:"video_source_id"`
 	// Workspace ID
 	WorkspaceID string                           `json:"workspace_id"`

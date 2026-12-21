@@ -13,11 +13,14 @@ The full API of this library can be found in [api.md](./api.md).
 - [API Reference](./api.md)
 - [Signed uploads](#signed-uploads)
 - [Authentication](#authentication)
+- [File uploads](#file-uploads)
 - [Errors](#errors)
 - [Client Options](#client-options)
 - [Request Options](#request-options)
 - [Retries and Timeouts](#retries-and-timeouts)
 - [Webhooks](#webhooks)
+- [Raw responses](#raw-responses)
+- [Undocumented requests](#undocumented-requests)
 - [Helpers](#helpers)
 - [Logging](#logging)
 - [Requirements](#requirements)
@@ -75,6 +78,8 @@ See the [API reference](./api.md) for every available operation.
 
 Some methods ask the API for a pre-signed URL and send a file to it. The URL's query is its own credential and points at another host, so the upload is built from nothing: it carries the file and the headers the response names, never the client's credentials, default headers or query, middleware or cookie jar, and a redirect is not followed. It takes the client's network setup only when that is a plain `*http.Transport`, which it clones for its proxy and TLS settings. A `RoundTripper` or `option.WithHTTPClient` client of your own may add headers of its own to whatever it sends, so the upload never goes through one unless you mark it (below), and uses a transport of its own and the proxy settings in the environment instead.
 
+An `*os.File` over a regular file with a non-zero size and blocks on disk is sent from the disk as the upload goes out rather than read into memory first, from where the file stands to its end, and a retry reads it again; the file is left at its end and never closed. Its size and modification time are taken when the call starts, and the upload stops with an error rather than send other bytes when either has changed before it has all gone out, or the file ends early. Any other `io.Reader`, such as a `bytes.Reader`, a pipe, a terminal, a file under `/proc` or `/sys` (whose stated size is not what it holds) or a type wrapping an `*os.File`, is read into memory once, before the first request.
+
 When your own `RoundTripper` or `HTTPClient` is how your application reaches the network (a proxy or TLS setup only it knows), also implement `option.SignedUploadTransport` on it, and signed uploads are sent through it. Implement it only on one that sends each request as it is handed over and follows no redirect: every header it adds reaches the upload host, and a redirect it follows re-sends the file to a host the API never named. The SDK fails the upload only when it can see that redirect, as in the response of an `*http.Client`. A type that embeds a marked one is marked too, since embedding promotes the method. Without a request timeout, each upload attempt through it fails after 10 minutes without progress, and the SDK gives up on an attempt whose timeout or cancel came even if your code ignores the request's context, leaving that attempt to finish in your code. Marking `http.DefaultTransport` has no effect: the process's transport is never lent to an upload, nor is one of its type that cannot be compared with it, such as a func.
 
 <br />
@@ -93,9 +98,28 @@ Declared schemes:
 
 <br />
 
+## File uploads
+
+A file field is `param.Field[io.Reader]`. The part's file name comes from the reader's `Filename() string` method, or else its `Name() string` method, as an `*os.File` from `os.Open` has (only the base name is sent), and is `anonymous_file` otherwise. Its content type comes from a `ContentType() string` method, and is `application/octet-stream` otherwise. `sdk.FileParam(reader, filename, contentType)` wraps any reader with both, already as a field.
+
+```go
+channelViewer, err := client.ChannelViewers.InviteCsv(context.Background(), "videoWorkspaceId", sdk.ChannelViewerInviteCsvParams{
+	ViewersCsv: sdk.F[io.Reader](strings.NewReader("")),
+})
+if err != nil {
+	panic(err)
+}
+
+fmt.Println(channelViewer)
+
+// imports: "context", "fmt", "io", "strings", sdk "github.com/gumlet/golang-sdk"
+```
+
+<br />
+
 ## Errors
 
-Non-success responses return generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it.
+Non-success responses return generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it. When a request times out, the call fails with a `*sdk.TimeoutError`, which `errors.As` finds. That covers a timeout the SDK set (`option.WithRequestTimeout`, a configured timeout, or the bound on reading a response body), whose length is its `Duration`, and a timeout the transport reports (connecting, the TLS handshake, or the default HTTP client's 10-minute wait for response headers), whose `Duration` is zero. It unwraps to the failure the timeout caused, so `errors.Is(err, context.DeadlineExceeded)` still matches, as does an `errors.As` to the transport's `*url.Error` when the transport is what failed (a type assertion on the returned error no longer finds it); `TimeoutError` is itself a `net.Error` whose `Timeout()` is true. A cancellation or deadline of your own `context.Context` is returned as the context's error, not as a `TimeoutError`.
 
 ```go
 videoAsset, err := client.VideoAssets.New(context.Background(), sdk.VideoAssetNewParams{
@@ -183,9 +207,53 @@ The same resource also has:
 
 <br />
 
+## Raw responses
+
+Pass `option.WithResponseInto` to capture the `*http.Response` a call received, alongside the value it returns:
+
+```go
+var httpResponse *http.Response
+videoAsset, err := client.VideoAssets.New(context.Background(), sdk.VideoAssetNewParams{
+	Input:       sdk.F[string]("http://devimages.apple.com/iphone/samples/bipbop/bipbopall.m3u8"),
+	WorkspaceID: sdk.F[string]("<your workspace id>"),
+	Format:      sdk.F[sdk.VideoAssetNewParamsFormat](sdk.VideoAssetNewParamsFormat("ABR")),
+	Title:       sdk.F[string]("Example Title"),
+}, option.WithResponseInto(&httpResponse))
+if err != nil {
+	panic(err)
+}
+
+fmt.Println(videoAsset)
+fmt.Println(httpResponse.StatusCode, httpResponse.Header)
+
+// imports: "context", "fmt", "github.com/gumlet/golang-sdk/option", "net/http", sdk "github.com/gumlet/golang-sdk"
+```
+
+The response body has already been read into the returned value. To decode it into a type of your own instead, pass `option.WithResponseBodyInto(&dst)`.
+
+<br />
+
+## Undocumented requests
+
+For an endpoint the SDK has no method for, call the client’s `Get`, `Post`, `Put`, `Patch` or `Delete`, or `Execute` with any method, with a path relative to the base URL. A params value that is not one of the SDK’s params types is sent as a JSON body, and the response is decoded into the value you point at:
+
+```go
+var result map[string]any
+err := client.Post(context.TODO(), "/undocumented/endpoint", map[string]any{"name": "value"}, &result)
+if err != nil {
+	panic(err)
+}
+fmt.Println(result)
+
+// imports: "context", "fmt"
+```
+
+These calls go through the client’s authentication, retries and timeouts like any generated method. To send what the document does not describe on a generated call, pass request options to it: `option.WithJSONSet(key, value)` sets a property of the JSON body, `option.WithQuery(key, value)` a query parameter, and `option.WithHeader(key, value)` a header.
+
+<br />
+
 ## Helpers
 
-- Pass `option.WithResponseInto(&raw)` to capture the underlying `*http.Response` for a request.
 - Use the generated `F`, `Null`, `Raw`, `Int`, `String`, `Float`, `Bool`, and `FileParam` helpers when setting optional params.
 
 <br />

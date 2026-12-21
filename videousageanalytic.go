@@ -122,8 +122,12 @@ type VideoUsageAnalyticGetParams struct {
 	// Page size for paginated metrics. Used by `widget_data`, and by `top_assets`
 	PageSize param.Field[int64] `json:"page_size"`
 	// Deprecated. Use `page_size` instead.
+	//
+	// Deprecated: this field is deprecated.
 	TopAssetsCount param.Field[string] `json:"top_assets_count"`
 	// Deprecated. Use `page_number` instead.
+	//
+	// Deprecated: this field is deprecated.
 	TopAssetsPage param.Field[string] `json:"top_assets_page"`
 }
 
@@ -165,9 +169,13 @@ func (r VideoUsageAnalyticGetParamsDateRange) MarshalJSON() (data []byte, err er
 type VideoUsageAnalyticGetParamsFilters struct {
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID param.Field[string] `json:"collection_id"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	SourceID param.Field[string] `json:"source_id"`
 	// Gumlet video workspace ID. Preferred over deprecated `collection_id` /
 	// `source_id` (same ID).
@@ -201,6 +209,8 @@ type VideoUsageAnalyticTopAssetsParams struct {
 	StartAt param.Field[time.Time] `query:"start_at" api:"required" format:"date"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID param.Field[string] `query:"collection_id"`
 	// Page number of the response.
 	Page param.Field[string] `query:"page"`
