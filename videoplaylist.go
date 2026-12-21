@@ -79,7 +79,9 @@ func (r *VideoPlaylistService) New(ctx context.Context, body VideoPlaylistNewPar
 //
 // Example:
 //
-//	videoPlaylist, err := client.VideoPlaylists.ListAll(context.Background(), sdk.VideoPlaylistListAllParams{})
+//	videoPlaylist, err := client.VideoPlaylists.ListAll(context.Background(), sdk.VideoPlaylistListAllParams{
+//		WorkspaceID: sdk.F[string]("workspaceId"),
+//	})
 //	if err != nil {
 //		panic(err)
 //	}
@@ -343,6 +345,8 @@ type VideoPlaylistNewParams struct {
 	WorkspaceID param.Field[string] `json:"workspace_id" api:"required"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID param.Field[string] `json:"collection_id"`
 	// Playlist description
 	Description param.Field[string] `json:"description"`
@@ -353,12 +357,14 @@ func (r VideoPlaylistNewParams) MarshalJSON() (data []byte, err error) {
 }
 
 type VideoPlaylistListAllParams struct {
-	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
-	// compatibility.
-	CollectionID param.Field[string] `query:"collection_id"`
 	// Gumlet video workspace ID. Preferred. Provide one of `workspace_id` or the
 	// deprecated aliases below (same ID).
-	WorkspaceID param.Field[string] `query:"workspace_id"`
+	WorkspaceID param.Field[string] `query:"workspace_id" api:"required"`
+	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
+	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
+	CollectionID param.Field[string] `query:"collection_id"`
 }
 
 // URLQuery serializes [VideoPlaylistListAllParams]'s query parameters as `url.Values`.
@@ -583,6 +589,8 @@ type VideoPlaylistNewResponse struct {
 	ID string `json:"id" api:"required"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID string `json:"collection_id"`
 	// Playlist description
 	Description string `json:"description"`
@@ -620,6 +628,8 @@ type VideoPlaylistListAllResponse struct {
 	ID string `json:"id" api:"required"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID string `json:"collection_id"`
 	// Description of the playlist
 	Description string `json:"description"`
@@ -697,6 +707,8 @@ type VideoPlaylistUpdateResponse struct {
 	ID string `json:"id" api:"required"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID string `json:"collection_id"`
 	// Updated playlist description
 	Description  string                                  `json:"description"`

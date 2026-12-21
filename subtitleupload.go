@@ -140,8 +140,8 @@ type SubtitleUploadUploadResponse struct {
 	// Asset ID of Gumlet
 	AssetID string `json:"asset_id" api:"required"`
 	// List of objects with signed URLs for each language
-	SignedURLs []SubtitleUploadUploadResponseSignedURLs `json:"signed_urls" api:"required"`
-	JSON       subtitleUploadUploadResponseJSON         `json:"-"`
+	SignedURLs []SubtitleUploadUploadResponseSignedURL `json:"signed_urls" api:"required"`
+	JSON       subtitleUploadUploadResponseJSON        `json:"-"`
 }
 
 // subtitleUploadUploadResponseJSON contains the JSON metadata for the struct [SubtitleUploadUploadResponse]
@@ -160,26 +160,26 @@ func (r subtitleUploadUploadResponseJSON) RawJSON() string {
 	return r.raw
 }
 
-type SubtitleUploadUploadResponseSignedURLs struct {
+type SubtitleUploadUploadResponseSignedURL struct {
 	// Language code
 	LanguageCode string `json:"language_code" api:"required"`
 	// Upload URL on which PUT request should be fired to upload the subtitle
-	UploadURL string                                     `json:"upload_url" api:"required"`
-	JSON      subtitleUploadUploadResponseSignedURLsJSON `json:"-"`
+	UploadURL string                                    `json:"upload_url" api:"required"`
+	JSON      subtitleUploadUploadResponseSignedURLJSON `json:"-"`
 }
 
-// subtitleUploadUploadResponseSignedURLsJSON contains the JSON metadata for the struct [SubtitleUploadUploadResponseSignedURLs]
-type subtitleUploadUploadResponseSignedURLsJSON struct {
+// subtitleUploadUploadResponseSignedURLJSON contains the JSON metadata for the struct [SubtitleUploadUploadResponseSignedURL]
+type subtitleUploadUploadResponseSignedURLJSON struct {
 	LanguageCode apijson.Field
 	UploadURL    apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
 
-func (r *SubtitleUploadUploadResponseSignedURLs) UnmarshalJSON(data []byte) (err error) {
+func (r *SubtitleUploadUploadResponseSignedURL) UnmarshalJSON(data []byte) (err error) {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-func (r subtitleUploadUploadResponseSignedURLsJSON) RawJSON() string {
+func (r subtitleUploadUploadResponseSignedURLJSON) RawJSON() string {
 	return r.raw
 }
