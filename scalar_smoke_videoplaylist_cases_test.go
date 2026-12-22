@@ -33,7 +33,9 @@ func TestScalarSmokeVideoPlaylistService(t *testing.T) {
 	scalarSmokeCase(t, "videoPlaylists.listAll:required", "listAll", "/video/playlist", "listAll: required params", func() {
 		client := scalarSmokeClient
 		{
-			videoPlaylist, err := client.VideoPlaylists.ListAll(context.Background(), sdk.VideoPlaylistListAllParams{})
+			videoPlaylist, err := client.VideoPlaylists.ListAll(context.Background(), sdk.VideoPlaylistListAllParams{
+				WorkspaceID: sdk.F[string]("workspaceId"),
+			})
 			if err != nil {
 				panic(err)
 			}
@@ -45,8 +47,8 @@ func TestScalarSmokeVideoPlaylistService(t *testing.T) {
 		client := scalarSmokeClient
 		{
 			videoPlaylist, err := client.VideoPlaylists.ListAll(context.Background(), sdk.VideoPlaylistListAllParams{
-				CollectionID: sdk.F[string]("collectionId"),
 				WorkspaceID:  sdk.F[string]("workspaceId"),
+				CollectionID: sdk.F[string]("collectionId"),
 			})
 			if err != nil {
 				panic(err)

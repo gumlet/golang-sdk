@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -78,35 +79,76 @@ type SignedUploadSpec struct {
 	// ContentType is the configured `Content-Type` of a binary upload, or empty.
 	ContentType string
 	// HeadersField is the wire-name path to a string map of headers the upload must carry, or nil.
+	// For a multi-file upload it is read off each file's item.
 	HeadersField []string
+	// FileKeyField and FileURLField are set for a multi-file upload, whose URLField names the list of
+	// per-file items: the wire-name paths, from one item, to the key it is for and to its upload URL.
+	FileKeyField []string
+	FileURLField []string
 }
 
-// SignedUploadFile is the file a signed upload sends, read into memory once before the initiating
-// request so that every retried attempt sends the same bytes.
+// SignedUploadFile is the file a signed upload sends, opened once before the initiating request so
+// that every retried attempt sends the same bytes: a regular file on disk is streamed from it on each
+// attempt, and anything else is read into memory there.
 type SignedUploadFile struct {
 	// Name is the file's own base name, or empty when the reader does not carry one.
 	Name string
 	// ContentType is the file's own media type, or empty when the reader does not carry one.
 	ContentType string
-	// Content is the whole file.
+	// Content is the whole file when it was read into memory, and nil when it streams from disk.
 	Content []byte
+	// source is the regular file streamed from disk, or nil when Content holds the file.
+	source *signedUploadFileSource
 }
 
-// ReadSignedUploadFile reads the file a signed upload sends, before the initiating request is made.
+// errSignedUploadFileChanged fails an upload whose file was written to after it was opened, rather
+// than send bytes other than an earlier attempt's, or a mix of the two.
+var errSignedUploadFileChanged = errors.New("signed upload: the file changed after the upload opened it")
+
+// errSignedUploadFileEnded fails an upload whose file came up short while it went out: the length
+// sent was declared in `Content-Length` when the file was opened.
+var errSignedUploadFileEnded = errors.New("signed upload: the file ended before the length it had when it was opened")
+
+// signedUploadReadError is a failure reading the file to upload.
+func signedUploadReadError(err error) error {
+	return fmt.Errorf("signed upload: reading the file to upload: %w", err)
+}
+
+// signedUploadReadBlock caps one read of a streamed file, so a transport handing over a large buffer
+// still gets the file in pieces that each count as progress for the idle timeout.
+const signedUploadReadBlock = 64 << 10
+
+// ReadSignedUploadFile opens the file a signed upload sends, before the initiating request is made.
 //
 // A file that cannot be read then fails the call before the API has created an upload that would
-// never receive its file. The file's name comes from a `Filename() string` or `Name() string` method
-// (an [*os.File] has the latter), and its media type from a `ContentType() string` method — the same
-// conventions the SDK's multipart encoder reads.
+// never receive its file. An [*os.File] over a regular file with a non-zero size and blocks on disk
+// is not read here: each attempt reads it again from where it stood now to its end, and the handle is
+// left at its end, as reading it would have, and never closed. Anything else (a pipe, standard input,
+// a `/proc` or sysfs file, a type wrapping a file, any other reader) cannot be read twice or does not
+// state its length truly, so it is read into memory once, here. The file's name comes from a
+// `Filename() string` or `Name() string` method (an [*os.File] has the latter), and its media type
+// from a `ContentType() string` method — the same conventions the SDK's multipart encoder reads.
 func ReadSignedUploadFile(file io.Reader) (SignedUploadFile, error) {
-	if file == nil {
-		return SignedUploadFile{}, errors.New("signed upload: the file to upload is nil")
+	upload, err := openSignedUploadFile(file)
+	if err != nil || upload.source != nil {
+		return upload, err
 	}
 	content, err := io.ReadAll(file)
 	if err != nil {
-		return SignedUploadFile{}, fmt.Errorf("signed upload: reading the file to upload: %w", err)
+		return SignedUploadFile{}, signedUploadReadError(err)
 	}
-	upload := SignedUploadFile{Content: content}
+	upload.Content = content
+	return upload, nil
+}
+
+// openSignedUploadFile takes the name and media type a file carries and, for an [*os.File] over a
+// regular file on disk, the source it streams from (see [ReadSignedUploadFile]). Anything else is left
+// for the caller to read.
+func openSignedUploadFile(file io.Reader) (SignedUploadFile, error) {
+	if file == nil {
+		return SignedUploadFile{}, errors.New("signed upload: the file to upload is nil")
+	}
+	upload := SignedUploadFile{}
 	if named, ok := file.(interface{ Filename() string }); ok {
 		upload.Name = named.Filename()
 	} else if named, ok := file.(interface{ Name() string }); ok && named.Name() != "" {
@@ -115,7 +157,193 @@ func ReadSignedUploadFile(file io.Reader) (SignedUploadFile, error) {
 	if typed, ok := file.(interface{ ContentType() string }); ok {
 		upload.ContentType = typed.ContentType()
 	}
+	// Exactly *os.File: a type embedding one may read other bytes than its descriptor holds.
+	if opened, ok := file.(*os.File); ok && opened != nil {
+		source, err := openSignedUploadFileSource(opened)
+		if err != nil {
+			return SignedUploadFile{}, signedUploadReadError(err)
+		}
+		upload.source = source
+	}
 	return upload, nil
+}
+
+// signedUploadFileSource is a regular file an upload streams from disk, as it was when opened.
+//
+// Every read goes through ReadAt, which leaves the handle's offset alone, so two attempts (one the
+// transport is still draining after a retry began, say) never move each other's place in the file.
+type signedUploadFileSource struct {
+	file *os.File
+	// start is where the handle stood when the upload opened it, and length the bytes from there to
+	// the file's end then: what every attempt sends.
+	start  int64
+	length int64
+	// opened is the file's state when the upload opened it. An open handle cannot come to name another
+	// device or inode, so its size and modification time are what a write to it changes.
+	opened os.FileInfo
+
+	mu      sync.Mutex
+	failure error
+}
+
+// openSignedUploadFileSource returns the source an upload streams file from, or nil when file is not
+// one that can be (it is then read into memory). An error is a file that cannot be read at all.
+func openSignedUploadFileSource(file *os.File) (*signedUploadFileSource, error) {
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || !signedUploadHasBlocksOnDisk(info) {
+		return nil, nil
+	}
+	start, err := file.Seek(0, io.SeekCurrent)
+	if err != nil || start >= info.Size() {
+		return nil, nil
+	}
+	// One byte read up front, so a handle opened write-only fails here, as reading it whole did,
+	// rather than on the first attempt after the API created the upload.
+	if _, err := file.ReadAt(make([]byte, 1), start); err != nil {
+		return nil, err
+	}
+	// Left at its end, where reading the file whole would have left it.
+	if _, err := file.Seek(info.Size(), io.SeekStart); err != nil {
+		return nil, err
+	}
+	return &signedUploadFileSource{file: file, start: start, length: info.Size() - start, opened: info}, nil
+}
+
+// section is the source of the bytes from begin to end of s, as offsets from where s starts: one
+// part of a multipart upload, read from disk under the same identity check as the whole file. It
+// records its failures apart from s, so each part's retry loop reads only its own.
+func (s *signedUploadFileSource) section(begin int64, end int64) *signedUploadFileSource {
+	return &signedUploadFileSource{file: s.file, start: s.start + begin, length: end - begin, opened: s.opened}
+}
+
+// signedUploadHasBlocksOnDisk reports whether a regular file holds blocks on disk, where the platform
+// states them (`st_blocks`): a sysfs attribute states a page as its size while it holds a few bytes,
+// and a size it does not have would be declared as the upload's `Content-Length`.
+//
+// The platform's stat record is read by field name, since its type differs between platforms (and
+// Windows states no blocks, so a file there passes).
+func signedUploadHasBlocksOnDisk(info os.FileInfo) bool {
+	stat := reflect.ValueOf(info.Sys())
+	if stat.Kind() == reflect.Pointer {
+		stat = stat.Elem()
+	}
+	if stat.Kind() != reflect.Struct {
+		return true
+	}
+	blocks := stat.FieldByName("Blocks")
+	switch blocks.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return blocks.Int() > 0
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return blocks.Uint() > 0
+	}
+	return true
+}
+
+// check fails with errSignedUploadFileChanged when the file's size or modification time is no longer
+// what it was when the upload opened it.
+func (s *signedUploadFileSource) check() error {
+	if s == nil {
+		return nil
+	}
+	info, err := s.file.Stat()
+	if err != nil {
+		return s.fail(signedUploadReadError(err))
+	}
+	if info.Size() != s.opened.Size() || !info.ModTime().Equal(s.opened.ModTime()) {
+		return s.fail(errSignedUploadFileChanged)
+	}
+	return nil
+}
+
+// fail records why the file could not be sent and returns it.
+//
+// It is recorded before the transport sees it, because the transport hands a body's read error back
+// wrapped however it likes (a caller's RoundTripper may replace it), and [UploadToSignedURL] must
+// tell it from a dropped connection: another attempt would read the same file, so it is not retried.
+func (s *signedUploadFileSource) fail(err error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure == nil {
+		s.failure = err
+	}
+	return s.failure
+}
+
+// recordedFailure is the first failure an attempt recorded reading the file, or nil.
+func (s *signedUploadFileSource) recordedFailure() error {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failure
+}
+
+// signedUploadFileReader is one attempt's read of a streamed file, from where the upload opened it.
+type signedUploadFileReader struct {
+	source *signedUploadFileSource
+	// offset is how much of the file this attempt has read.
+	offset int64
+}
+
+// Read reads the next block of the file. The block that ends the file is checked against the file's
+// state when opened before it is handed over, so a file written to while it went out fails the attempt
+// instead of sending a mix; a file that ends early fails it the same way.
+func (r *signedUploadFileReader) Read(p []byte) (int, error) {
+	remaining := r.source.length - r.offset
+	if remaining <= 0 {
+		return 0, io.EOF
+	}
+	p = p[:min(int64(len(p)), remaining, signedUploadReadBlock)]
+	n, err := r.source.file.ReadAt(p, r.source.start+r.offset)
+	if n < len(p) {
+		if err == nil || errors.Is(err, io.EOF) {
+			return 0, r.source.fail(errSignedUploadFileEnded)
+		}
+		return 0, r.source.fail(signedUploadReadError(err))
+	}
+	if r.offset+int64(n) == r.source.length {
+		if err := r.source.check(); err != nil {
+			return 0, err
+		}
+	}
+	r.offset += int64(n)
+	return n, nil
+}
+
+// signedUploadBody is an upload request's body: the file, framed for a multipart upload by the
+// encoded part headers before it and the closing boundary after it.
+type signedUploadBody struct {
+	prefix []byte
+	file   SignedUploadFile
+	suffix []byte
+}
+
+// size is the file's length in bytes, whether it is held in memory or streams from disk.
+func (f SignedUploadFile) size() int64 {
+	if f.source != nil {
+		return f.source.length
+	}
+	return int64(len(f.Content))
+}
+
+// reader is one attempt's read of the file, from its first byte.
+func (f SignedUploadFile) reader() io.Reader {
+	if f.source != nil {
+		return &signedUploadFileReader{source: f.source}
+	}
+	return bytes.NewReader(f.Content)
+}
+
+// length is the body's size in bytes, declared as the request's `Content-Length`.
+func (b signedUploadBody) length() int64 {
+	return int64(len(b.prefix)) + b.file.size() + int64(len(b.suffix))
+}
+
+// reader is one attempt's read of the body, from its first byte.
+func (b signedUploadBody) reader() io.Reader {
+	return io.MultiReader(bytes.NewReader(b.prefix), b.file.reader(), bytes.NewReader(b.suffix))
 }
 
 // ReadSignedUploadField reads a value out of a raw JSON response body by wire-name path, or nil when
@@ -259,6 +487,21 @@ func deliverSignedUploadResponseBody(dst interface{}, res *http.Response, conten
 // taken from the call's options, since a per-call one is a credential for the whole call (see
 // [signedUploadConfirmQuery]).
 func ExecuteSignedUploadConfirm(ctx context.Context, method string, path string, dst interface{}, clientOpts []RequestOption, opts ...RequestOption) error {
+	return executeSignedUploadStep(ctx, method, path, nil, "", nil, dst, clientOpts, opts...)
+}
+
+// ExecuteSignedUploadStep is [ExecuteSignedUploadConfirm] for a step that sends a JSON body of its
+// own: a multi-file upload's confirm with its per-file results, or a multipart upload's complete call.
+// body is sent as contentType in place of anything a per-call option wrote for the initiating request.
+func ExecuteSignedUploadStep(ctx context.Context, method string, path string, contentType string, body []byte, dst interface{}, clientOpts []RequestOption, opts ...RequestOption) error {
+	return executeSignedUploadStep(ctx, method, path, nil, contentType, body, dst, clientOpts, opts...)
+}
+
+// executeSignedUploadStep sends one of a signed upload's API requests besides the initiating one, as
+// [ExecuteSignedUploadConfirm] describes. query holds parameters the step itself adds (a part's
+// number), set after the query the client's options give it; contentType and body, when contentType
+// is not empty, are the step's own body.
+func executeSignedUploadStep(ctx context.Context, method string, path string, query url.Values, contentType string, body []byte, dst interface{}, clientOpts []RequestOption, opts ...RequestOption) error {
 	client, err := NewRequestConfig(ctx, method, path, nil, nil, clientOpts...)
 	if err != nil {
 		return err
@@ -272,10 +515,20 @@ func ExecuteSignedUploadConfirm(ctx context.Context, method string, path string,
 	cfg.Request.GetBody = nil
 	cfg.Request.ContentLength = 0
 	cfg.Request.Header.Del("Content-Type")
-	if contentType := client.Request.Header.Values("Content-Type"); len(contentType) > 0 {
+	if contentType != "" {
+		cfg.Body = bytes.NewBuffer(body)
+		cfg.Request.Header.Set("Content-Type", contentType)
+	} else if contentType := client.Request.Header.Values("Content-Type"); len(contentType) > 0 {
 		cfg.Request.Header["Content-Type"] = contentType
 	}
 	cfg.Request.URL.RawQuery = signedUploadConfirmQuery(client.Request.URL, cfg.Request.URL)
+	if len(query) > 0 {
+		merged := cfg.Request.URL.Query()
+		for key, values := range query {
+			merged[key] = values
+		}
+		cfg.Request.URL.RawQuery = merged.Encode()
+	}
 	// A per-call option.WithHeader for the idempotency header was written for the initiating request:
 	// replayed on the confirm, an API that honours the key would answer the confirm with the initiating
 	// response, or refuse the key as reused. So the confirm keeps the key the client's options give it,
@@ -325,8 +578,11 @@ func signedUploadConfirmQuery(client *url.URL, merged *url.URL) string {
 // file on a slow link is not cut off while its bytes keep going out (see [sendSignedUpload]). It
 // retries connection errors, timeouts, 408, 409, 429 and 5xx (or whatever `x-should-retry` says),
 // waiting as `Retry-After`/`retry-after-ms` asks when that is under a minute and otherwise backing
-// off as the client does. Retrying is safe because the file was read once (see
-// [ReadSignedUploadFile]) and every attempt sends the same bytes. A redirect is not followed: it
+// off as the client does. Retrying is safe because every attempt sends the same bytes: the file was
+// read into memory once, or it streams from disk and is checked before each attempt and before its
+// last block goes out to be as it was when opened (see [ReadSignedUploadFile]). A streamed file that
+// changed, came up short or failed to read ends the upload unretried, since another attempt would
+// read the same file. A redirect is not followed: it
 // would re-send the file and the named headers to a host the API's response did not name. A custom
 // [HTTPDoer] follows redirects however it was built to, so the upload fails, unretried, once it has
 // followed one or failed on another URL (see [signedUploadDoer]). Any other failure status is
@@ -348,48 +604,88 @@ func UploadToSignedURL(ctx context.Context, maxRetries int, timeout time.Duratio
 	client, release := network.sender()
 	defer release()
 	timeout = signedUploadAttemptTimeout(timeout, network)
+	_, err = sendSignedUploadWithRetries(ctx, client, timeout, maxRetries, method, fixedSignedUploadTarget(target), headers, body)
+	return err
+}
 
+// fixedSignedUploadTarget is the per-attempt target of an upload whose URL does not change between
+// attempts (see [sendSignedUploadWithRetries]).
+func fixedSignedUploadTarget(url string) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) { return url, nil }
+}
+
+// sendSignedUploadWithRetries sends one upload body to the upload host, with the retries and the
+// per-attempt idle timeout [UploadToSignedURL] describes, and returns the success response, its body
+// already read. target names the URL each attempt goes to: the same one every time for a single
+// upload, and a freshly signed one for each attempt of a part (see [UploadToSignedURLInParts]), since
+// a part's URL may have expired by the time it is retried.
+func sendSignedUploadWithRetries(ctx context.Context, client HTTPDoer, timeout time.Duration, maxRetries int, method string, target func(context.Context) (string, error), headers http.Header, body signedUploadBody) (*http.Response, error) {
+	source := body.file.source
 	for attempt := 0; ; attempt++ {
-		res, err := sendSignedUpload(ctx, client, timeout, method, target, headers, body)
+		// Before anything reaches the upload host, so a file changed between attempts sends nothing, and
+		// before a part's URL is signed, which would be wasted on it.
+		if err := source.check(); err != nil {
+			return nil, err
+		}
+		attemptURL, err := target(ctx)
+		if err != nil {
+			return nil, err
+		}
+		res, err := sendSignedUploadBody(ctx, client, timeout, method, attemptURL, headers, body)
 		if ctx.Err() != nil {
 			if res != nil {
 				_ = res.Body.Close()
 			}
-			return ctx.Err()
+			return nil, ctx.Err()
+		}
+		// Whatever the transport made of it, a failure reading the file is the file's, not the network's.
+		if failure := source.recordedFailure(); failure != nil {
+			if res != nil {
+				_ = res.Body.Close()
+			}
+			return nil, failure
 		}
 		// Not retried: the HTTPDoer may already have sent the file wherever the redirect pointed.
 		if isSignedUploadRedirectRefusal(err) {
-			return err
+			return nil, err
 		}
 		if err != nil {
 			if attempt < maxRetries {
 				if waitErr := waitForSignedUploadRetry(ctx, signedUploadRetryDelay(nil, attempt)); waitErr != nil {
-					return waitErr
+					return nil, waitErr
 				}
 				continue
 			}
-			return redactSignedUploadError(err, target)
+			redacted := redactSignedUploadError(err, attemptURL)
+			// The watchdog's timeout is the SDK's own, reported as an [apierror.TimeoutError] around the
+			// redacted error, so the wrapper survives redaction (see [errSignedUploadIdle]).
+			if errors.Is(err, errSignedUploadIdle) {
+				return nil, sdkTimeoutError(timeout, redacted)
+			}
+			// A transport timeout (the upload transport's wait for response headers, a dial or TLS limit)
+			// is reported as one too, around the redacted error for the same reason.
+			return nil, transportTimeoutError(ctx, redacted)
 		}
 		if res.StatusCode >= 200 && res.StatusCode < 300 {
 			_, _ = io.Copy(io.Discard, res.Body)
 			_ = res.Body.Close()
-			return nil
+			return res, nil
 		}
 		if res.StatusCode >= 300 && res.StatusCode < 400 {
 			_ = res.Body.Close()
-			return fmt.Errorf("signed upload: the upload host answered with a redirect (%d), which is not followed", res.StatusCode)
+			return nil, fmt.Errorf("signed upload: the upload host answered with a redirect (%d), which is not followed", res.StatusCode)
 		}
 		// Asked of the same predicate the client's own retries use, so the two agree on
 		// `x-should-retry` and on which statuses are worth another try. Its request only answers
-		// whether the body can be replayed, which every upload attempt's can.
-		if attempt < maxRetries && shouldRetry(&http.Request{GetBody: replayableSignedUploadBody(body)}, res) {
+		// whether the body can be replayed, which every upload attempt's can, so it carries none.
+		if attempt < maxRetries && shouldRetry(&http.Request{}, res) {
 			_ = res.Body.Close()
 			if waitErr := waitForSignedUploadRetry(ctx, signedUploadRetryDelay(res, attempt)); waitErr != nil {
-				return waitErr
+				return nil, waitErr
 			}
 			continue
 		}
-		return signedUploadStatusError(res)
+		return nil, signedUploadStatusError(res)
 	}
 }
 
@@ -761,7 +1057,8 @@ func newSignedUploadClient(base *http.Transport) *http.Client {
 	return client
 }
 
-// sendSignedUpload sends one upload attempt, bounded by the per-attempt timeout when there is one.
+// sendSignedUpload sends one upload attempt of a body held in memory (see [sendSignedUploadBody]),
+// bounded by the per-attempt timeout when there is one.
 //
 // The timeout is an idle timeout: it counts time without progress, and more of the file handed to
 // the connection, the response headers arriving and each piece of the response body all restart it
@@ -773,6 +1070,12 @@ func newSignedUploadClient(base *http.Transport) *http.Client {
 // The response body is read in full before the attempt's context is released, so a timeout that
 // fires while it is being read is reported by this attempt rather than by a later read.
 func sendSignedUpload(ctx context.Context, client HTTPDoer, timeout time.Duration, method string, target string, headers http.Header, body []byte) (*http.Response, error) {
+	return sendSignedUploadBody(ctx, client, timeout, method, target, headers, signedUploadBody{file: SignedUploadFile{Content: body}})
+}
+
+// sendSignedUploadBody is [sendSignedUpload] for any upload body, a file streamed from disk included:
+// each read of the request body starts it again from its first byte.
+func sendSignedUploadBody(ctx context.Context, client HTTPDoer, timeout time.Duration, method string, target string, headers http.Header, body signedUploadBody) (*http.Response, error) {
 	attemptCtx := ctx
 	var watchdog *signedUploadWatchdog
 	// A caller's deadline that falls before the first moment the watchdog could fire needs no
@@ -785,18 +1088,19 @@ func sendSignedUpload(ctx context.Context, client HTTPDoer, timeout time.Duratio
 		defer watchdog.stop()
 	}
 	// The length is set by hand because the body is no longer a type net/http knows the size of, and
-	// without one the file would go out with chunked encoding, which object stores refuse.
+	// without one the file would go out with chunked encoding, which object stores refuse. Each call
+	// reads the body from its start: a streamed file is read again from disk.
 	getBody := func() (io.ReadCloser, error) {
-		return io.NopCloser(&signedUploadProgressReader{reader: bytes.NewReader(body), watchdog: watchdog}), nil
+		return io.NopCloser(&signedUploadProgressReader{reader: body.reader(), watchdog: watchdog}), nil
 	}
 	requestBody, _ := getBody()
 	req, err := http.NewRequestWithContext(attemptCtx, method, target, requestBody)
 	if err != nil {
 		return nil, err
 	}
-	req.ContentLength = int64(len(body))
+	req.ContentLength = body.length()
 	req.GetBody = getBody
-	if len(body) == 0 {
+	if req.ContentLength == 0 {
 		// A non-nil body of length zero would read as "length unknown" and be sent chunked.
 		req.Body = http.NoBody
 		req.GetBody = func() (io.ReadCloser, error) { return http.NoBody, nil }
@@ -845,7 +1149,7 @@ func sendSignedUpload(ctx context.Context, client HTTPDoer, timeout time.Duratio
 	_ = res.Body.Close()
 	if err != nil {
 		if timedOut.Load() {
-			return nil, fmt.Errorf("the response body was not read within %s: %w", defaultBodyReadTimeout, err)
+			return nil, bodyReadTimeoutError()
 		}
 		return nil, watchdog.timeoutError(ctx, err)
 	}
@@ -923,10 +1227,34 @@ func (w *signedUploadWatchdog) timeoutError(ctx context.Context, err error) erro
 	}
 	var urlErr *url.Error
 	if errors.As(err, &urlErr) {
-		return &url.Error{Op: urlErr.Op, URL: urlErr.URL, Err: context.DeadlineExceeded}
+		return &url.Error{Op: urlErr.Op, URL: urlErr.URL, Err: errSignedUploadIdle}
 	}
-	return context.DeadlineExceeded
+	return errSignedUploadIdle
 }
+
+// errSignedUploadIdle is the cause a watchdog's timeout gives an attempt it ended. It reads and
+// matches as the [context.DeadlineExceeded] a deadline would give (its text, errors.Is, and the
+// Timeout a [*url.Error] asks its cause), and marks the failure as the SDK's own timeout, so the
+// attempt that runs out of retries on it is reported as an [apierror.TimeoutError] once its error
+// has been redacted (see [sendSignedUploadWithRetries]). It is not wrapped in one here: redaction
+// rebuilds the *url.Error it sits in and seals a chain that names the upload URL's secrets, either
+// of which would drop a wrapper around it.
+var errSignedUploadIdle error = signedUploadIdleError{}
+
+// signedUploadIdleError is the type of [errSignedUploadIdle].
+type signedUploadIdleError struct{}
+
+// Error is the text of [context.DeadlineExceeded].
+func (signedUploadIdleError) Error() string { return context.DeadlineExceeded.Error() }
+
+// Timeout reports true, as [context.DeadlineExceeded]'s does.
+func (signedUploadIdleError) Timeout() bool { return true }
+
+// Temporary reports true, as [context.DeadlineExceeded]'s does.
+func (signedUploadIdleError) Temporary() bool { return true }
+
+// Is matches [context.DeadlineExceeded].
+func (signedUploadIdleError) Is(target error) bool { return target == context.DeadlineExceeded }
 
 // signedUploadProgressReader is the request body of an upload attempt, reporting each read to the
 // attempt's watchdog.
@@ -963,11 +1291,6 @@ func (b *signedUploadProgressBody) Read(p []byte) (int, error) {
 		b.watchdog.progress()
 	}
 	return n, err
-}
-
-// replayableSignedUploadBody returns a GetBody that hands out the same bytes on every call.
-func replayableSignedUploadBody(body []byte) func() (io.ReadCloser, error) {
-	return func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
 }
 
 // waitForSignedUploadRetry waits out a retry delay, or returns early when the caller cancels.
@@ -1169,6 +1492,13 @@ func (e *signedUploadSealedError) Temporary() bool { return false }
 // Is matches what the original failure matched, such as [context.DeadlineExceeded].
 func (e *signedUploadSealedError) Is(target error) bool { return errors.Is(e.cause, target) }
 
+// GoString is the %#v form: the scrubbed text only. The default struct dump would walk into cause,
+// and a caller's own error type held there by value (an HTTPDoer's) prints every field it holds,
+// the upload URL's signature included.
+func (e *signedUploadSealedError) GoString() string {
+	return fmt.Sprintf("&requestconfig.signedUploadSealedError{message:%q}", e.message)
+}
+
 // redactedSignedUploadURL is u without its query, fragment or user info.
 func redactedSignedUploadURL(u *url.URL) *url.URL {
 	if u == nil {
@@ -1235,7 +1565,10 @@ func isSignedUploadLoopbackHost(host string) bool {
 // `Content-Type` is a named one when the response gives it — a pre-signed URL can be signed for the
 // type it was issued for — then the configured one, then the file's own, then
 // `application/octet-stream`.
-func signedUploadRequestParts(initiated []byte, spec SignedUploadSpec, file SignedUploadFile) (http.Header, []byte, error) {
+//
+// A multipart body is encoded around the file rather than with it, so a file streamed from disk is
+// sent between the part's headers and the closing boundary, and its length is still known up front.
+func signedUploadRequestParts(initiated []byte, spec SignedUploadSpec, file SignedUploadFile) (http.Header, signedUploadBody, error) {
 	named := map[string]string{}
 	if spec.HeadersField != nil {
 		if object, ok := ReadSignedUploadField(initiated, spec.HeadersField).(map[string]interface{}); ok {
@@ -1263,7 +1596,7 @@ func signedUploadRequestParts(initiated []byte, spec SignedUploadSpec, file Sign
 			hasContentType = true
 		}
 		if err := checkSignedUploadHeader(name, named[name]); err != nil {
-			return nil, nil, err
+			return nil, signedUploadBody{}, err
 		}
 		headers.Set(name, named[name])
 	}
@@ -1284,23 +1617,22 @@ func signedUploadRequestParts(initiated []byte, spec SignedUploadSpec, file Sign
 			partType = signedUploadDefaultContentType
 		}
 		if err := checkSignedUploadHeader("Content-Type", partType); err != nil {
-			return nil, nil, err
+			return nil, signedUploadBody{}, err
 		}
 		part := textproto.MIMEHeader{}
 		part.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, escapeSignedUploadDispositionValue(field), escapeSignedUploadDispositionValue(filename)))
 		part.Set("Content-Type", partType)
-		partWriter, err := writer.CreatePart(part)
-		if err != nil {
-			return nil, nil, err
+		if _, err := writer.CreatePart(part); err != nil {
+			return nil, signedUploadBody{}, err
 		}
-		if _, err := partWriter.Write(file.Content); err != nil {
-			return nil, nil, err
-		}
+		// Everything written so far is the part's headers, and what Close writes is what follows the file.
+		headersEnd := buffer.Len()
 		if err := writer.Close(); err != nil {
-			return nil, nil, err
+			return nil, signedUploadBody{}, err
 		}
 		headers.Set("Content-Type", writer.FormDataContentType())
-		return headers, buffer.Bytes(), nil
+		encoded := buffer.Bytes()
+		return headers, signedUploadBody{prefix: encoded[:headersEnd], file: file, suffix: encoded[headersEnd:]}, nil
 	}
 
 	if !hasContentType {
@@ -1312,11 +1644,11 @@ func signedUploadRequestParts(initiated []byte, spec SignedUploadSpec, file Sign
 			contentType = signedUploadDefaultContentType
 		}
 		if err := checkSignedUploadHeader("Content-Type", contentType); err != nil {
-			return nil, nil, err
+			return nil, signedUploadBody{}, err
 		}
 		headers.Set("Content-Type", contentType)
 	}
-	return headers, file.Content, nil
+	return headers, signedUploadBody{file: file}, nil
 }
 
 // signedUploadDispositionEscaper escapes the two characters a quoted `Content-Disposition`

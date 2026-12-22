@@ -138,8 +138,8 @@ type AudioUploadUploadResponse struct {
 	// Gumlet Asset ID
 	AssetID string `json:"asset_id" api:"required"`
 	// Details about signed URLs for each language
-	SignedURLs []AudioUploadUploadResponseSignedURLs `json:"signed_urls" api:"required"`
-	JSON       audioUploadUploadResponseJSON         `json:"-"`
+	SignedURLs []AudioUploadUploadResponseSignedURL `json:"signed_urls" api:"required"`
+	JSON       audioUploadUploadResponseJSON        `json:"-"`
 }
 
 // audioUploadUploadResponseJSON contains the JSON metadata for the struct [AudioUploadUploadResponse]
@@ -158,26 +158,26 @@ func (r audioUploadUploadResponseJSON) RawJSON() string {
 	return r.raw
 }
 
-type AudioUploadUploadResponseSignedURLs struct {
+type AudioUploadUploadResponseSignedURL struct {
 	// Audio language code
 	LanguageCode string `json:"language_code" api:"required"`
 	// Upload URL on which actual audio file should be uploaded using a PUT request
-	UploadURL string                                  `json:"upload_url" api:"required"`
-	JSON      audioUploadUploadResponseSignedURLsJSON `json:"-"`
+	UploadURL string                                 `json:"upload_url" api:"required"`
+	JSON      audioUploadUploadResponseSignedURLJSON `json:"-"`
 }
 
-// audioUploadUploadResponseSignedURLsJSON contains the JSON metadata for the struct [AudioUploadUploadResponseSignedURLs]
-type audioUploadUploadResponseSignedURLsJSON struct {
+// audioUploadUploadResponseSignedURLJSON contains the JSON metadata for the struct [AudioUploadUploadResponseSignedURL]
+type audioUploadUploadResponseSignedURLJSON struct {
 	LanguageCode apijson.Field
 	UploadURL    apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
 
-func (r *AudioUploadUploadResponseSignedURLs) UnmarshalJSON(data []byte) (err error) {
+func (r *AudioUploadUploadResponseSignedURL) UnmarshalJSON(data []byte) (err error) {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-func (r audioUploadUploadResponseSignedURLsJSON) RawJSON() string {
+func (r audioUploadUploadResponseSignedURLJSON) RawJSON() string {
 	return r.raw
 }

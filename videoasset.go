@@ -494,7 +494,7 @@ func (r *VideoAssetService) Analytics(ctx context.Context, assetID string, body 
 // Parameters:
 //
 //	ctx: Context for the request.
-//	file: The file to upload. It is read in full before the first request, then sent to the pre-signed URL the request returns, without the client's credentials. It goes out on a clone of the client's *http.Transport, through a RoundTripper or HTTPClient of yours only when it implements option.SignedUploadTransport, and otherwise on a transport of the SDK's own with the proxy from the environment.
+//	file: The file to upload. An *os.File over a regular file with a non-zero size and blocks on disk is sent from the disk, from where it stands to its end, on every attempt, and fails the call if it changes before it has all gone out; any other reader is read in full before the first request. It is then sent to the pre-signed URL the request returns, without the client's credentials. It goes out on a clone of the client's *http.Transport, through a RoundTripper or HTTPClient of yours only when it implements option.SignedUploadTransport, and otherwise on a transport of the SDK's own with the proxy from the environment.
 //	body: VideoAssetUploadFileParams request parameters.
 //	opts: Options to apply to this request.
 //
@@ -547,7 +547,7 @@ func (r *VideoAssetService) UploadFile(ctx context.Context, file io.Reader, body
 //
 //	ctx: Context for the request.
 //	assetID: An asset id for the previously created asset.
-//	file: The file to upload. It is read in full before the first request, then sent to the pre-signed URL the request returns, without the client's credentials. It goes out on a clone of the client's *http.Transport, through a RoundTripper or HTTPClient of yours only when it implements option.SignedUploadTransport, and otherwise on a transport of the SDK's own with the proxy from the environment.
+//	file: The file to upload. An *os.File over a regular file with a non-zero size and blocks on disk is sent from the disk, from where it stands to its end, on every attempt, and fails the call if it changes before it has all gone out; any other reader is read in full before the first request. It is then sent to the pre-signed URL the request returns, without the client's credentials. It goes out on a clone of the client's *http.Transport, through a RoundTripper or HTTPClient of yours only when it implements option.SignedUploadTransport, and otherwise on a transport of the SDK's own with the proxy from the environment.
 //	opts: Options to apply to this request.
 //
 // Returns:
@@ -911,6 +911,8 @@ type VideoAssetUploadParams struct {
 	CallToActions param.Field[[]VideoAssetUploadParamsCallToAction] `json:"call_to_actions"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID param.Field[string] `json:"collection_id"`
 	// This transformation can be used to crop the video by defining a rectangular area
 	// within the dimensions of the output video.
@@ -1502,6 +1504,8 @@ type VideoAssetDeleteManyParams struct {
 	WorkspaceID param.Field[string] `json:"workspace_id" api:"required"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	SourceID param.Field[string] `json:"source_id"`
 }
 
@@ -1522,6 +1526,8 @@ type VideoAssetTagManyParams struct {
 	WorkspaceID param.Field[string] `json:"workspace_id" api:"required"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	SourceID param.Field[string] `json:"source_id"`
 }
 
@@ -1613,6 +1619,8 @@ type VideoAssetUploadFileParams struct {
 	CallToActions param.Field[[]VideoAssetUploadFileParamsCallToAction] `json:"call_to_actions"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	CollectionID param.Field[string] `json:"collection_id"`
 	// This transformation can be used to crop the video by defining a rectangular area
 	// within the dimensions of the output video.
@@ -2632,6 +2640,8 @@ type VideoAssetListWorkspaceFoldersAndDeprecatedResponseFolder struct {
 	UpdatedAt         string   `json:"updated_at"`
 	// Deprecated. Use `workspace_id` instead. Still returned for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	VideoSourceID string `json:"video_source_id"`
 	// Workspace ID
 	WorkspaceID string                                                        `json:"workspace_id"`
@@ -2672,6 +2682,8 @@ type VideoAssetListWorkspaceFoldersAndDeprecatedResponseAllAsset struct {
 	Progress  int64                                                              `json:"progress"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	SourceID string `json:"source_id"`
 	Status   string `json:"status"`
 	Tag      string `json:"tag"`
@@ -2726,6 +2738,8 @@ type VideoAssetListResponseAllAsset struct {
 	Progress  int64                                 `json:"progress"`
 	// Deprecated. Use `workspace_id` instead. Still accepted for backwards
 	// compatibility.
+	//
+	// Deprecated: this field is deprecated.
 	SourceID string `json:"source_id"`
 	Status   string `json:"status"`
 	Tag      string `json:"tag"`
@@ -3276,6 +3290,7 @@ func (r videoAssetGetDetailsResponseInputTransformationsJSON) RawJSON() string {
 }
 
 type VideoAssetGetDetailsResponseInputChapter struct {
+	// Deprecated: this field is deprecated.
 	EndTime   int64                                        `json:"endTime"`
 	Label     string                                       `json:"label"`
 	StartTime int64                                        `json:"startTime"`

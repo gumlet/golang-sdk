@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.2.3](https://github.com/gumlet/golang-sdk/compare/v1.2.2...v1.2.3) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** 5 breaking changes to the SDK surface.
+    - request-shape `VideoPlaylistListAllParams.workspace_id` — required in after only (breaking: request field became required; existing calls may lack it)
+    - response-shape `POST video/assets/{p}/audio/upload→.signed_urls[]` — holds another named type — after: AudioUploadUploadResponseSignedURL, before: AudioUploadUploadResponseSignedURLs (breaking: retyped to another named struct; Go types are nominal, so values of the old type no longer assign)
+    - response-shape `POST video/assets/{p}/subtitle/upload→.signed_urls[]` — holds another named type — after: SubtitleUploadUploadResponseSignedURL, before: SubtitleUploadUploadResponseSigned… (breaking: retyped to another named struct; Go types are nominal, so values of the old type no longer assign)
+    - …and 2 more breaking changes (see the commit body)
+
+### Features
+
+* **api:** update SDK surface (8 changes) ([42a1d63](https://github.com/gumlet/golang-sdk/commit/42a1d634cf5db3278c7a415b7979bb32fe3edc3e))
+
+
+### Chores
+
+* **api:** update generated SDK content ([e8945aa](https://github.com/gumlet/golang-sdk/commit/e8945aa33fe50bf611ecc41b63ca776b06be97f9))
+* **api:** update SDK repository content ([3221c04](https://github.com/gumlet/golang-sdk/commit/3221c0413effe22add61f7698506fea6fe8fc14b))
+* release 1.2.3 ([3d98037](https://github.com/gumlet/golang-sdk/commit/3d980374a4f1e5f908e672e4a01fa23f5076fb26))
+
 ## [1.2.2](https://github.com/gumlet/golang-sdk/compare/v1.2.1...v1.2.2) (2026-11-30)
 
 

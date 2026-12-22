@@ -829,7 +829,9 @@ Get all playlists for given workspace
 | Response | [`[]VideoPlaylistListAllResponse`](./videoplaylist.go) |
 
 ```go
-videoPlaylist, err := client.VideoPlaylists.ListAll(context.Background(), sdk.VideoPlaylistListAllParams{})
+videoPlaylist, err := client.VideoPlaylists.ListAll(context.Background(), sdk.VideoPlaylistListAllParams{
+	WorkspaceID: sdk.F[string]("workspaceId"),
+})
 if err != nil {
 	panic(err)
 }
